@@ -93,6 +93,15 @@ Limits you should know about:
 
 Controls are listed under **Controls** on the table. The short version: drag to move, drag from a pile to lift its top card, Shift-drag to move a whole pile, double-click a deck to draw, right-click for a menu, `F` flip, `Q`/`E` turn, `R` shuffle or roll.
 
+## Windows desktop app
+
+`desktop/` holds a small launcher that carries the whole site inside one `CCGSuite.exe`. Running it serves the site from your own computer at `http://127.0.0.1:47615/` and opens it in a window (Microsoft Edge in app mode, or your default browser). Close the console window to quit.
+
+- Build it with `sh desktop/build.sh` (needs Go; works from Windows, macOS or Linux). It packs whatever is in the repository at that moment, including `project.json` and `art/`.
+- If the `.exe` sits in a folder that has an `index.html` next to it, it serves that folder instead of its built-in copy.
+- Decks and unpublished edits are saved per address, so the desktop app and the website each keep their own.
+- Invitation links made in the desktop app point at the address under **Game data → Online play connection → Public site address**, because other players cannot open an address on your computer.
+
 ## What is stored where
 
 | Thing | Where |

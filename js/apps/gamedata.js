@@ -182,6 +182,7 @@ export function mount(view) {
     return h('section',
       h('h2', 'Online play connection'),
       h('p.lead', 'Matches connect players directly to the host\'s browser. Finding each other uses the free public PeerJS server unless you run your own. If players on strict networks cannot connect, add a TURN relay below.'),
+      h('label.field', h('span', 'Public site address (used for invitation links when you host from the desktop app)'), h('input', { type: 'text', value: n.publicUrl ?? '', placeholder: 'https://your-name.github.io/your-repository/', spellcheck: false, onchange: (e) => { n.publicUrl = e.target.value.trim(); touch('settings'); } })),
       h('div.grid2', f('host', 'PeerJS server host', 'default public server'), f('port', 'Port', '443', 'number'), f('path', 'Path', '/')),
       h('label.field', h('span', 'Extra ICE servers (JSON array)'), h('textarea', {
         rows: 2, value: n.iceServers || '', placeholder: '[{"urls":"turn:turn.example.com:3478","username":"user","credential":"pass"}]', spellcheck: false,

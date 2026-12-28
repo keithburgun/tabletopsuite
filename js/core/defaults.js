@@ -83,7 +83,7 @@ export function defaultProject() {
       artPath: 'art/',
       deck: { min: 40, max: 40, maxCopies: 3, limitField: 'rarity', limits: { Legendary: 1 } },
       table: { startingLife: 20, startingHand: 5 },
-      net: { host: '', port: 443, path: '/', secure: true, iceServers: '' },
+      net: { host: '', port: 443, path: '/', secure: true, iceServers: '', publicUrl: 'https://keithburgun.github.io/tabletopsuite/' },
     },
     derived: [
       { name: 'factionColor', source: 'faction', fallback: '#8a8f98', map: { Ember: '#c5482f', Tide: '#2f7dc4', Grove: '#3f9648', Storm: '#c99a1e', Dusk: '#7a52ad', Neutral: '#8a8f98' } },

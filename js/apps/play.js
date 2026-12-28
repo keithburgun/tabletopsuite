@@ -155,7 +155,13 @@ export function mount(view, params) {
     S.scene = scene; window.__match = S; // handy in the browser console
     scene.setSeat(me().seat);
 
-    const inviteLink = () => `${location.origin}${location.pathname}#/play?join=${S.code}${S.kind === 'local' ? '&net=local' : ''}`;
+    const inviteLink = () => {
+      // When this copy runs on the host's own computer (the desktop app), other players cannot open its address,
+      // so the invitation points at the public site instead. The match code works from either place.
+      const isLocal = ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname), pub = (app.project.settings.net.publicUrl || '').trim();
+      const base = isLocal && pub && S.kind !== 'local' ? pub.replace(/[#?].*$/, '').replace(/\/?$/, '/') : `${location.origin}${location.pathname}`;
+      return `${base}#/play?join=${S.code}${S.kind === 'local' ? '&net=local' : ''}`;
+    };
     function drawBar() {
       fill(bar,
         S.kind !== 'solo' ? [h('span.muted', 'Match'), h('span.hud-code', S.code), h('button.small.primary', { onclick: async () => { await copyText(inviteLink()); toast('Invitation link copied. Send it to the other players.', 'ok'); } }, 'Copy invitation link')] : h('span.muted', 'Practice table'),
