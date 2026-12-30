@@ -26,7 +26,7 @@ export class Game {
   /** players: [{name, deck:[cardId,…]}], agents: [{choose(req, game, player)}], defs: from buildDefs() */
   constructor({ defs, players, agents, onUpdate, sleep, rand, first }) {
     this.defs = defs; this.agents = agents; this.onUpdate = onUpdate || (() => { }); this.sleep = sleep || null; this.rand = rand || Math.random;
-    this.n = 0; this.log = []; this.turn = 0; this.winner = null; this.duel = null; this.phase = 'setup'; this.pending = null; this.aborted = false;
+    this.fxq = []; this.fxSrc = null; this.n = 0; this.log = []; this.turn = 0; this.winner = null; this.duel = null; this.phase = 'setup'; this.pending = null; this.aborted = false;
     this.chars = [];
     this.locs = LOCS.map((l, i) => ({ ...l, i, event: null }));
     this.players = players.map((p, i) => ({ i, name: p.name, deck: [], hand: [], bin: [], items: [], fame: 0, xp: 0, xpReady: 0, mastery: 0, pc: null }));
@@ -42,6 +42,9 @@ export class Game {
     this.chars.push(c); return c;
   }
   say(p, text) { this.log.push({ turn: this.turn, p: p ? p.i : -1, text: p ? `${p.name} ${text}` : text.charAt(0).toUpperCase() + text.slice(1) }); }
+  /** Tell the screen about something worth showing (a quest starting, "+1 Fame"). Purely cosmetic. */
+  fx(kind, d) { this.fxq.push({ kind, ...d }); if (this.fxq.length > 300) this.fxq.splice(0, 100); }
+  float(text, cls, c, p) { this.fx('float', { text, cls, c: c || null, p: p ? p.i : c ? c.ctrl : null }); }
   async beat(ms = 0) { this.onUpdate(this); if (this.sleep && ms) await this.sleep(ms); if (this.aborted) throw new GameOver(); }
   opponents(p) { return this.players.filter(o => o !== p); }
   charsOf(p) { return this.chars.filter(c => c.ctrl === p.i); }
@@ -86,10 +89,11 @@ export class Game {
     if (!n) return;
     p.fame = Math.max(0, p.fame + n);
     this.say(p, `${n > 0 ? 'gained' : 'lost'} ${Math.abs(n)} fame (now ${p.fame})`);
+    this.float(`${n > 0 ? '+' : '−'}${Math.abs(n)} Fame`, n > 0 ? 'fame' : 'bad', this.fxSrc && this.fxSrc.ctrl === p.i ? this.fxSrc : null, p);
     if (p.fame >= RULES.fameToWin) { this.winner = p.i; this.say(p, `reached ${RULES.fameToWin} fame and won the game`); throw new GameOver(); }
   }
   draw(p, n = 1) { let got = 0; for (let i = 0; i < n; i++) { const k = p.deck.pop(); if (!k) break; p.hand.push(k); got++; } return got; }
-  earnMastery(p) { if (p.mastery >= p.xp) return false; p.mastery++; this.say(p, `earned a Mastery (now ${p.mastery})`); return true; }
+  earnMastery(p) { if (p.mastery >= p.xp) return false; p.mastery++; this.say(p, `earned a Mastery (now ${p.mastery})`); this.float('+1 Mastery', 'mast', this.fxSrc && this.fxSrc.ctrl === p.i ? this.fxSrc : null, p); return true; }
   revertMastery(p) { if (p.mastery <= 0) return false; p.mastery--; return true; }
   readyXP(p, n) { p.xpReady = Math.min(p.xp, p.xpReady + n); }
   toBin(card) {
@@ -112,11 +116,14 @@ export class Game {
   }
   async defeat(c) {
     if (!this.inPlay(c)) return;
+    this.float(c.isPC ? 'Defeated: stunned' : 'Defeated', 'bad', c); this.fx('hit', { c });
+    await this.beat(450);
+    if (!this.inPlay(c)) return;
     if (c.isPC) { c.loc = -1; c.tapped = true; c.stun = true; this.say(null, `${this.cname(c)} was defeated and returns to base stunned`); }
     else { this.say(null, `${this.cname(c)} was defeated`); this.removeChar(c); }
-    await this.beat(350);
+    await this.beat(450);
   }
-  repel(c) { if (!this.inPlay(c)) return; c.loc = -1; c.tapped = true; this.say(null, `${this.cname(c)} was repelled to base`); }
+  repel(c) { if (!this.inPlay(c)) return; this.float('Repelled', 'bad', c); c.loc = -1; c.tapped = true; this.say(null, `${this.cname(c)} was repelled to base`); }
   createToken(p, key) {
     const def = this.defs.byKey.get(key); if (!def) return null;
     const c = this.mkChar(null, def, p.i, { token: true, tapped: false });
@@ -159,7 +166,7 @@ export class Game {
     this.say(A, `attacked ${this.cname(d)} with ${this.cname(a)} at ${L.name}`);
     const ev = L.event;
     const noInfamy = this.isWild(a) || this.isWild(d) || d.def.kw.has('construct') || (ev && ev.def.script.noInfamy);
-    if (!a.infamous && !d.infamous && !noInfamy) { a.infamous = true; this.say(null, `${this.cname(a)} attacked an innocent and is now Infamous`); }
+    if (!a.infamous && !d.infamous && !noInfamy) { a.infamous = true; this.say(null, `${this.cname(a)} attacked an innocent and is now Infamous`); this.float('Infamous', 'dark', a); }
     const side = (c, att) => ({ c, att, bonus: 0, mult: 1, onOpp: 0, flicks: 0 });
     const D = this.duel = { loc, a: side(a, true), d: side(d, false), wand: this.isWizard(a) && this.isWizard(d), lines: [], result: null };
     for (const s of [D.a, D.d]) for (const sp of this.spellDefs(s.c)) {
@@ -223,9 +230,8 @@ export class Game {
   // ---- questing -----------------------------------------------------------------------------------
   async reward(L, c, p) {
     const black = c.infamous, r = black ? L.black : L.white;
-    this.say(p, `quested at ${L.name} with ${this.cname(c)}: ${r.name}`);
     switch (L.key + (black ? ':black' : ':white')) {
-      case 'diagon:white': this.draw(p, 1); this.gainFame(p, 1); break;
+      case 'diagon:white': if (this.draw(p, 1)) this.float('+1 Card', 'card', c); this.gainFame(p, 1); break;
       case 'diagon:black': {
         const t = await this.pick(p, 'Vandalize: choose an opponent to discard a card', this.opponents(p).filter(o => o.hand.length).map(o => ({ label: o.name, player: o, score: o.hand.length })));
         if (t) await this.discardFromHand(t.player, 'Vandalize: choose a card to discard');
@@ -245,11 +251,11 @@ export class Game {
       case 'ministry:black': {
         let extra = false;
         if (p.mastery > 0) extra = !!(await this.pick(p, 'Infiltrate: revert a Mastery to gain another fame and draw a card?', [{ label: 'Revert a Mastery', score: 5 }], { optional: true, noAuto: true, skipLabel: 'No' }));
-        if (extra) { this.revertMastery(p); this.draw(p, 1); this.say(p, 'reverted a Mastery'); }
+        if (extra) { this.revertMastery(p); this.float('−1 Mastery', 'mast', c); if (this.draw(p, 1)) this.float('+1 Card', 'card', c); this.say(p, 'reverted a Mastery'); }
         this.gainFame(p, extra ? 2 : 1);
         break;
       }
-      case 'hogwarts:white': p.pc.mod += 2; this.say(p, `gave their player character +2 power (now ${this.power(p.pc)})`); this.gainFame(p, 1); break;
+      case 'hogwarts:white': p.pc.mod += 2; this.float('+2 Power', 'power', p.pc); this.say(p, `gave their player character +2 power (now ${this.power(p.pc)})`); this.gainFame(p, 1); break;
       case 'hogwarts:black': {
         const t = await this.pick(p, 'Bully: choose an enemy character at a location to repel', this.enemyChars(p).filter(x => x.loc >= 0).map(x => this.optChar(x, this.power(x))));
         if (t) this.repel(t.char);
@@ -261,11 +267,17 @@ export class Game {
     for (const c of this.charsOf(p).filter(x => x.loc >= 0).sort((a, b) => a.loc - b.loc)) {
       if (!this.inPlay(c) || c.loc < 0) continue;
       const L = this.locs[c.loc], times = 1 + (c.def.script.extraQuests || 0);
-      for (let i = 0; i < times; i++) { await this.reward(L, c, p); await this.beat(650); }
+      for (let i = 0; i < times; i++) {
+        const r = c.infamous ? L.black : L.white;
+        this.say(p, `quested at ${L.name} with ${this.cname(c)}: ${r.name}`);
+        this.fx('quest', { c, text: r.name }); await this.beat(550);
+        this.fxSrc = c; try { await this.reward(L, c, p); } finally { this.fxSrc = null; }
+        await this.beat(900);
+      }
       if (!this.inPlay(c) || c.loc < 0) continue;
       if (c.isPC || this.isMajor(c)) { c.loc = -1; c.tapped = true; }
       else { this.say(null, `${this.cname(c)} finished its quest and was discarded`); this.removeChar(c); }
-      await this.beat(300);
+      await this.beat(550);
     }
   }
 
@@ -320,7 +332,7 @@ export class Game {
     this.turn++; this.active = p.i; this.phase = 'start';
     for (const c of this.chars) { c.used = false; }
     this.say(null, `— Turn ${this.turn}: ${p.name} —`);
-    if (this.turn > 1 && this.draw(p, 1)) this.say(p, 'drew a card');
+    if (this.turn > 1 && this.draw(p, 1)) { this.say(p, 'drew a card'); await this.beat(450); }
     if (p.xp < RULES.maxXP) p.xp++;
     p.xpReady = p.xp;
     for (const c of this.charsOf(p)) { if (c.stun) c.stun = false; else c.tapped = false; }

@@ -29,7 +29,7 @@ export const SCRIPTS = {
     makesMajor: (g, me, other) => g.isSpider(other),
     async startOfTurn(g, c) {
       const p = g.players[c.ctrl], spiders = g.charsOf(p).filter(x => g.isSpider(x));
-      if (spiders.some(s => s !== c)) { for (const s of spiders) s.mod += 2; g.say(p, 'gave each of their spiders +2 power (Aragog 2)'); }
+      if (spiders.some(s => s !== c)) { for (const s of spiders) { s.mod += 2; g.float('+2 Power', 'power', s); } g.say(p, 'gave each of their spiders +2 power (Aragog 2)'); }
       else g.createToken(p, 'spider');
     },
   },
@@ -47,7 +47,7 @@ export const SCRIPTS = {
     async onPlay(g, c) {
       const p = g.players[c.ctrl];
       const t = await g.pick(p, 'Steelshaper: give another of your minor characters +2 power', g.charsOf(p).filter(x => x !== c && g.isMinor(x)).map(x => g.optChar(x, g.power(x))));
-      if (t) { t.char.mod += 2; g.say(null, `${g.cname(t.char)} gained +2 power`); }
+      if (t) { t.char.mod += 2; g.float('+2 Power', 'power', t.char); g.say(null, `${g.cname(t.char)} gained +2 power`); }
     },
   },
   'rat pack': {
@@ -88,7 +88,7 @@ export const SCRIPTS = {
     ai() { return 3; },
     async play(g, p) {
       const t = await g.pick(p, 'Lycanthropy: choose one of your minor characters to become a Wild Animal', this.targets(g, p).map(x => g.optChar(x, g.power(x))));
-      if (t) { t.char.wild = true; g.say(null, `${g.cname(t.char)} became a Wild Animal`); }
+      if (t) { t.char.wild = true; g.float('Wild Animal', 'power', t.char); g.say(null, `${g.cname(t.char)} became a Wild Animal`); }
     },
   },
   'tangled web': {
@@ -98,7 +98,7 @@ export const SCRIPTS = {
     async play(g, p) {
       const t = await g.pick(p, 'Tangled Web: choose an enemy at a location (−2 power, or defeated if it is at the Forbidden Forest)', this.targets(g, p).map(x => g.optChar(x, (x.loc === FOREST ? 20 : 0) + harm(g, x))));
       if (!t) return;
-      if (t.char.loc === FOREST) await g.defeat(t.char); else { t.char.mod -= 2; g.say(null, `${g.cname(t.char)} lost 2 power`); }
+      if (t.char.loc === FOREST) await g.defeat(t.char); else { t.char.mod -= 2; g.float('−2 Power', 'bad', t.char); g.say(null, `${g.cname(t.char)} lost 2 power`); }
     },
   },
   'gigantify': {
@@ -106,7 +106,7 @@ export const SCRIPTS = {
     ai() { return 30; },
     async play(g, p) {
       const t = await g.pick(p, 'Gigantify: choose one of your characters to gain +8 permanent power', g.charsOf(p).map(x => g.optChar(x, x.isPC ? 20 : g.isMajor(x) ? 10 + g.power(x) : g.power(x) / 2)));
-      if (t) { t.char.mod += 8; g.say(null, `${g.cname(t.char)} gained +8 power`); }
+      if (t) { t.char.mod += 8; g.float('+8 Power', 'power', t.char); g.say(null, `${g.cname(t.char)} gained +8 power`); }
     },
   },
   'call back': {
@@ -139,7 +139,7 @@ export const SCRIPTS = {
     ai(g, p) { return g.charsOf(p).some(c => this.helps(g, p, c)) ? 46 : -1; },
     async play(g, p) {
       const t = await g.pick(p, 'Nightshade: choose one of your characters to gain +10 duelling power this turn', g.charsOf(p).map(x => g.optChar(x, (this.helps(g, p, x) ? 100 : 0) + g.power(x))));
-      if (t) { t.char.temp += 10; g.say(null, `${g.cname(t.char)} has +10 duelling power this turn`); }
+      if (t) { t.char.temp += 10; g.float('+10 this turn', 'power', t.char); g.say(null, `${g.cname(t.char)} has +10 duelling power this turn`); }
     },
   },
 
