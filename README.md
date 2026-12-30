@@ -6,6 +6,7 @@ A browser-based toolkit for making a collectible card game. It is a static site:
 |---|---|
 | **Card Designer** | Lay out card templates with shapes, text and imported graphics, bind them to spreadsheet columns, export print-ready PNG/PDF. |
 | **Deck Builder** | Browse, search, filter and sort every card. Create, name, duplicate and delete decks. |
+| **Play vs Bot** | The Four Corners rules enforced on a flat board, against a simple computer opponent. |
 | **Match Player** | A 3D table with no rules enforced, for 2–4 players plus spectators, played in real time over a shared link. |
 | **Game data** | Where the card spreadsheet comes from, lookup tables, deck rules, and the project file. |
 
@@ -30,16 +31,16 @@ then open `http://localhost:8000`.
 Open **Game data** and paste either:
 
 - a **Google Sheet link** shared as *Anyone with the link → Viewer* (or a *File → Share → Publish to web* link), or
-- the path of a spreadsheet in the repository, such as `data/DefaultCCG.xlsx`.
+- the path of a spreadsheet in the repository, such as `data/FourCorners.xlsx`.
 
 The sheet is pulled fresh every time the app opens, and on demand with the ⟳ button. If the source cannot be reached, the last successful pull is used and a warning is shown. You can also upload an `.xlsx`, `.xls` or `.csv` by hand; that only affects your own browser.
 
 - The first row is the header row. Every column is available in templates as `{column name}`.
 - Give every card a unique `id` that never changes. Decks and matches refer to cards by ID.
 - The app looks for columns named id, name, cost, type, faction/color and rarity. If yours are named differently, map them under **Game data → Columns**.
-- In any text cell: `**bold**`, `*italic*`, a line break for a new line, and `:icon:` for an inline icon (`:attack:`, `:health:`, `:cost:` in the starter set).
+- In any text cell: `**bold**`, `*italic*`, a line break for a new line, and `:icon:` for an inline icon. The sheet's own tags work too: `<bold>`, `<italic>`, and `<TB/>`, `<WB/>`, `<BS/>`, `<SM/>` are drawn as the icons named TB, WB, BS and SM.
 
-`data/DefaultCCG.xlsx` is the 100-card starter set.
+`data/FourCorners.xlsx` is the Four Corners playtest sheet. Cards are read from its first tab; the deck-list tabs are ignored unless you select them under **Game data → Card data**.
 
 ## Templates and publishing
 
@@ -48,11 +49,11 @@ Edits you make in the Card Designer and on the Game data page are saved **in you
 1. **Game data → Project file → Download project.json**
 2. Commit `project.json` to the root of the repository.
 
-Until a `project.json` exists, the site uses the built-in DefaultCCG project.
+Until a `project.json` exists, the site uses the built-in Four Corners project.
 
 How templates pick cards: each front template has a rule such as `{type} == "Unit"`. A card uses the first template in the list whose rule matches; a template with an empty rule takes everything left over. Layers can have their own "show only when" rule, for example `{rarity} == "Legendary"`.
 
-**Lookup tables** (Game data) turn a column value into something a template can use. The starter project maps `faction` to `{factionColor}`, `{factionDark}` and `{factionIcon}`, and `rarity` to `{rarityColor}`.
+**Lookup tables** (Game data) turn a column value into something a template can use. The starter project maps `Faction` to `{factionColor}` and `{factionDark}`.
 
 ## Art
 
@@ -79,9 +80,17 @@ Visitors then get a password prompt, and the project (templates, lookup tables, 
 
 Limits you should know about:
 
-- Files stored in the repository are not encrypted: anything in `art/` or `data/` can be fetched by someone who knows or guesses its address. Keep card data in the Google Sheet (its link is inside the encrypted project) and remove `data/DefaultCCG.xlsx` once you no longer need it.
+- Files stored in the repository are not encrypted: anything in `art/` or `data/` can be fetched by someone who knows or guesses its address. Keep card data in the Google Sheet (its link is inside the encrypted project) and remove `data/FourCorners.xlsx` from the repository once the sheet link is in place.
 - If the repository itself is public, everything in it is public. Publishing a Pages site from a private repository needs a paid GitHub plan.
 - For a real login in front of every file, host the same folder on a service that offers access control (for example Cloudflare Pages with Cloudflare Access).
+
+## Play vs Bot
+
+The rules-enforced game for two players: you against a simple bot. Pick a deck for each side and play; **Rules in this mode** on the setup screen lists the rules exactly as the program applies them, including the assumptions that still need confirming.
+
+Only cards whose rules text has been programmed can be used. Right now that is every card in the two starter decks (Black-Green Spiders and Mono-Green Duelists) plus characters with no text beyond Non-Wizard, Infamous, Wild Animal, Construct or Unique. The Deck Builder has a **Vs Bot** filter that shows which cards qualify, and decks containing other cards are greyed out on the setup screen.
+
+To make another card playable, add an entry to `SCRIPTS` in `js/game/cards.js`, keyed by the card's name in lower case. The entries already there show the hooks: `onPlay`, `startOfTurn`, `onEnemyEnter`, `afterWin`, `duelBonus`, `canEnter`, `costFor`, `extraQuests` for characters; `canPlay` / `play` / `ai` for actions; `wb` for spells. Rule constants (fame to win, hand size, player character power) are at the top of `js/game/engine.js`, and the four locations are just below them.
 
 ## Online play
 
@@ -117,10 +126,11 @@ Controls are listed under **Controls** on the table. The short version: drag to 
 index.html          the app
 css/                styles and font declarations
 js/core/            data import, project file, card renderer, decks
-js/apps/            the programs: designer, export, decks, play, game data
+js/apps/            the programs: designer, export, decks, arena (Play vs Bot), play, game data
+js/game/            rules engine, card scripts and the bot for Play vs Bot
 vendor/             three.js, PeerJS, SheetJS, jsPDF, JSZip (all loaded locally, no CDN)
 fonts/              Cinzel, Crimson Pro, Barlow Condensed, Inter (open licenses)
-data/               DefaultCCG.xlsx
+data/               FourCorners.xlsx
 art/                card art goes here
 ```
 

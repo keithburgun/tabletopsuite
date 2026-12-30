@@ -8,6 +8,7 @@ const ROUTES = {
   home: { label: 'Home', load: () => import('./apps/home.js') },
   designer: { label: 'Card Designer', load: () => import('./apps/designer.js') },
   decks: { label: 'Deck Builder', load: () => import('./apps/decks.js') },
+  bot: { label: 'Play vs Bot', load: () => import('./apps/arena.js') },
   play: { label: 'Match Player', load: () => import('./apps/play.js') },
   data: { label: 'Game data', load: () => import('./apps/gamedata.js') },
 };
@@ -67,7 +68,7 @@ function buildShell() {
   const bar = clear($('#topbar'));
   bar.append(
     h('a.brand', { href: '#/home' }, h('span.brand-mark', ''), h('span#brand-name', app.project.name)),
-    h('nav', ['home', 'designer', 'decks', 'play', 'data'].map(r => h('a', { href: '#/' + r, dataset: { r } }, ROUTES[r].label))),
+    h('nav', ['home', 'designer', 'decks', 'bot', 'play', 'data'].map(r => h('a', { href: '#/' + r, dataset: { r } }, ROUTES[r].label))),
     h('div.bar-right',
       h('a#proj-chip.chip.warn', { href: '#/data', title: 'This browser holds edits that are not in the published project file yet', hidden: true }, h('span.dot'), 'Unpublished changes'),
       h('a#data-chip.chip', { href: '#/data' }),

@@ -77,7 +77,10 @@ export async function initProject(askPassword) {
   app.published = normalizeProject(published || defaultProject());
   app.publishedHash = hashStr(JSON.stringify(app.published));
   const local = await idb.get(LOCAL_KEY);
-  if (local && local.project) { app.project = normalizeProject(local.project); app.hasLocal = true; app.localBase = local.base; }
+  // A working copy left over from the old starter game would point at a spreadsheet that no longer ships.
+  const stale = local?.project?.settings?.source?.url === 'data/DefaultCCG.xlsx';
+  if (stale) await idb.del(LOCAL_KEY);
+  if (local && local.project && !stale) { app.project = normalizeProject(local.project); app.hasLocal = true; app.localBase = local.base; }
   else { app.project = deep(app.published); app.hasLocal = false; }
   await loadProjectFonts();
 }

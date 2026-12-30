@@ -189,7 +189,8 @@ function iconKey(name) {
 }
 /** Markup: **bold**, *italic*, :icon:, line breaks. Also accepts <b>, <i>, <br>. */
 export function parseMarkup(text) {
-  text = text.replace(/<br\s*\/?>/gi, '\n').replace(/<\/?(b|strong)>/gi, '**').replace(/<\/?(i|em)>/gi, '*').replace(/\r\n?/g, '\n');
+  text = text.replace(/<br\s*\/?>/gi, '\n').replace(/<\/?(b|strong|bold)>/gi, '**').replace(/<\/?(i|em|italic)>/gi, '*')
+    .replace(/<([A-Za-z][A-Za-z0-9_]*)\s*\/>/g, ':$1:').replace(/\r\n?/g, '\n'); // <TB/> style tags are inline icons
   const out = []; let b = false, i = false, buf = '';
   const flush = () => { if (buf) { out.push({ t: 'text', s: buf, b, i }); buf = ''; } };
   for (let p = 0; p < text.length; p++) {

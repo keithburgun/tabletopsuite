@@ -3,6 +3,9 @@
 import { app } from './state.js';
 import { idb, ls } from './util.js';
 import { setFieldNames } from './expr.js';
+import { buildDefs } from '../game/cards.js';
+
+export const BOT_FIELD = 'Vs Bot';
 
 const ROLE_HINTS = {
   id: ['id', 'card id', 'cardid', 'card_id', 'code', 'number', 'no', '#'],
@@ -156,6 +159,11 @@ export function finalize() {
   }
   app.rows = rows; app.byId = byId;
   app.fields = [...rawFields, ...derived.map(d => d.name).filter(n => !rawFields.includes(n))];
+  // Mark which cards the rules engine can play, so the Deck Builder can filter on it.
+  try {
+    const defs = buildDefs(rows);
+    if (defs.list.some(d => d.supported)) { for (const r of rows) r[BOT_FIELD] = defs.byId.get(r._id)?.supported ? 'Playable' : 'Not yet'; app.fields.push(BOT_FIELD); }
+  } catch (e) { console.warn('Could not check cards against the rules engine', e); }
   app.dataWarnings = [];
   if (!roles.id && rows.length) app.dataWarnings.push('No ID column was found, so cards are identified by name. Renaming a card will drop it from saved decks; add an "id" column to avoid that.');
   if (dupes.length) app.dataWarnings.push(`${dupes.length} duplicate card ID${dupes.length > 1 ? 's' : ''} (${[...new Set(dupes)].slice(0, 5).join(', ')}${dupes.length > 5 ? '…' : ''}). Later duplicates were given a "~2" suffix.`);

@@ -41,6 +41,7 @@ export function mount(view) {
     h('div.programs',
       h('a.program', { href: '#/designer' }, h('h2', 'Card Designer'), h('p', 'Lay out card templates with shapes, text and graphics, bind them to spreadsheet columns, and export print-ready files.')),
       h('a.program', { href: '#/decks' }, h('h2', 'Deck Builder'), h('p', 'Browse and filter every card in the game. Create, name, duplicate and delete decks.')),
+      h('a.program', { href: '#/bot' }, h('h2', 'Play vs Bot'), h('p', 'The real game with the rules enforced, against a simple computer opponent. Good for testing decks alone.')),
       h('a.program', { href: '#/play' }, h('h2', 'Match Player'), h('p', 'A free-form 3D table for two to four players. Create a match, send the link, and play in real time.')),
     ),
     status,
