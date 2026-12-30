@@ -76,7 +76,7 @@ export function mount(view) {
         li('Attacking an innocent character makes yours Infamous (Wild Animals and Constructs are exceptions).'), li('Higher power wins and the loser is discarded. A tie goes to the defender. A defeated player character goes back to base with a stun token.'),
         li('If neither character is a Non-Wizard it is a wand battle: whoever is behind may flick a spell from hand (no XP cost, Mastery number required), back and forth until someone passes.')),
       h('h3', 'Assumptions to confirm'),
-      h('ul', li(`Player characters start with ${RULES.pcPower} power and are wizards.`), li('Characters only move from base to a location, never between locations.'), li('A spell attached to a character works in every duel that character fights, without tapping.'),
+      h('ul', li(`Player characters are wizards. (They start with ${RULES.pcPower} power.)`), li('Characters only move from base to a location, never between locations.'), li('A spell attached to a character works in every duel that character fights, without tapping.'),
         li('Repel sends a character to its owner’s base tapped. Call Back does not trigger On Play.')),
     ) });
   }

@@ -5,7 +5,7 @@ export const RULES = {
   fameToWin: 12,
   maxXP: 7,
   handSize: 4,
-  pcPower: 2,          // starting power of a player character
+  pcPower: 1,          // starting power of a player character
   tieGoesTo: 'defender',
   maxTurns: 400,       // safety net; a real game ends long before this
 };
