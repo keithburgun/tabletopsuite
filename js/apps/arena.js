@@ -12,6 +12,7 @@ export function mount(view) {
   const root = h('div.arena'); view.append(root);
   let G = null, ui = null, defs = buildDefs(app.rows), speed = ls.get('ccg.bot.speed') ?? 1, raf = 0, lastSetup = null;
   const sleep = (ms) => new Promise(r => setTimeout(r, ms * speed));
+  let drag = null, suppressClick = false, auto = null, handEl = null; const dragMap = new Map();
 
   // =============================================================================================
   // Setup
@@ -86,11 +87,18 @@ export function mount(view) {
   const board = h('div.ar-board'), preview = h('img.ar-preview', { alt: '', hidden: true }), previewInfo = h('div.ar-pinfo'), logEl = h('div.ar-log');
   const side = h('div.ar-side', h('div.ar-pbox', preview, previewInfo), h('div.ar-loghead', 'Game log'), logEl);
 
-  function stopGame() { if (G) { G.abort(); G = null; } if (ui) { const u = ui; ui = null; u.res(-1); } cancelAnimationFrame(raf); raf = 0; }
+  function stopGame() { endDrag(); auto = null; if (G) { G.abort(); G = null; } if (ui) { const u = ui; ui = null; u.res(-1); } cancelAnimationFrame(raf); raf = 0; }
   function startGame() {
     stopGame();
     const s = lastSetup;
-    const human = { choose: (req) => new Promise(res => { ui = { req, res, sel: null }; render(); }) };
+    const human = {
+      choose: (req) => {
+        // A card dropped onto a location or a character has already said what its target is.
+        const a = auto; auto = null;
+        if (a && req.kind === 'pick') { const i = req.options.findIndex(o => (o.loc != null && o.loc === a.loc) || (o.char && o.char.uid === a.uid)); if (i >= 0) return Promise.resolve(i); }
+        return new Promise(res => { ui = { req, res, sel: null }; render(); });
+      },
+    };
     const botAgent = { choose: async (req, g, p) => { await sleep(req.kind === 'main' ? 600 : 500); return bot.choose(req, g, p); } };
     const g = G = new Game({ defs, players: [{ name: s.name, deck: s.a.ids }, { name: 'Bot', deck: s.b.ids }], agents: [human, botAgent], sleep, first: s.first, onUpdate: () => { if (G === g && !raf) raf = requestAnimationFrame(() => { raf = 0; render(); }); } });
     window.__game = g; // handy in the browser console
@@ -112,13 +120,10 @@ export function mount(view) {
   const pips = (n, total, cls) => h('span.pips', Array.from({ length: total }, (_, i) => h('i' + (i < n ? '.' + cls : ''))));
   function info(p, mine) {
     const xp = h('span.pips', Array.from({ length: RULES.maxXP }, (_, i) => h('i' + (i < p.xp ? (i < p.mastery ? '.mast' : '.xp') + (i >= p.xpReady ? '.spent' : '') : ''))));
-    return h('div.ar-info' + (mine ? '.mine' : '.theirs') + (G.active === p.i && G.phase !== 'over' ? '.active' : ''),
-      h('b.ar-name', p.name),
-      h('span.ar-stat', { title: `First to ${RULES.fameToWin} fame wins` }, 'Fame ', pips(p.fame, RULES.fameToWin, 'fame'), h('b', ` ${p.fame}`)),
-      h('span.ar-stat', { title: 'XP: filled = ready, faded = spent, purple = Mastery side' }, 'XP ', xp, h('b', ` ${p.xpReady}/${p.xp}`), h('span.muted', `  Mastery ${p.mastery}`)),
-      h('span.spacer'),
-      h('span.ar-stat', `Hand ${p.hand.length}`), h('span.ar-stat', `Deck ${p.deck.length}`),
-      h('button.small', { onclick: () => showBin(p) }, `Bin ${p.bin.length}`));
+    return h('div.ar-panel' + (mine ? '.mine' : '.theirs') + (G.active === p.i && G.phase !== 'over' ? '.active' : ''),
+      h('div.ar-pn-top', h('b.ar-name', p.name), h('span.spacer'), h('span.ar-stat', `Hand ${p.hand.length}`), h('span.ar-stat', `Deck ${p.deck.length}`), h('button.small', { onclick: () => showBin(p) }, `Bin ${p.bin.length}`)),
+      h('div.ar-fame', { title: `First to ${RULES.fameToWin} fame wins` }, h('b.fame-num', p.fame), h('div.fame-right', h('span.fame-lbl', `of ${RULES.fameToWin} fame`), h('span.pips.big', Array.from({ length: RULES.fameToWin }, (_, i) => h('i' + (i < p.fame ? '.fame' : '')))))),
+      h('div.ar-stat', { title: 'XP: filled = ready, faded = spent, purple = Mastery side' }, 'XP ', xp, h('b', ` ${p.xpReady}/${p.xp}`), h('span.muted', `  Mastery ${p.mastery}`)));
   }
   function showBin(p) {
     modal({ title: `${p.name}: Bin (${p.bin.length})`, wide: true, buttons: [{ label: 'Close', primary: true }], body: p.bin.length ? h('div.search-grid', p.bin.slice().reverse().map(k => { const img = h('img', { alt: k.def.name }); setThumb(img, k.def.id, 160); return h('div.sc', { style: { cursor: 'default' } }, img, h('small', k.def.name)); })) : h('p.muted', 'Empty.') });
@@ -133,7 +138,9 @@ export function mount(view) {
   }
   function charEl(c, click) {
     const pwr = G.power(c), base = c.def.power || 0;
-    const el = h('div.gc' + (c.tapped ? '.tapped' : '') + (c.ctrl === 0 ? '.mine' : '.theirs') + (click ? '.can' : '') + (ui && ui.sel === c.uid ? '.sel' : ''), { dataset: { cid: c.def.id || '', tip: charTip(c) }, onclick: click ? (e) => { e.stopPropagation(); click(); } : null });
+    const key = 'char:' + c.uid, lifted = drag && drag.ghost && drag.key === key;
+    const el = h('div.gc' + (c.tapped ? '.tapped' : '') + (c.ctrl === 0 ? '.mine' : '.theirs') + (click ? '.can' : '') + (ui && ui.sel === c.uid && !lifted ? '.sel' : '') + (lifted ? '.dragging' : ''),
+      { dataset: { cid: c.def.id || '', tip: charTip(c), uid: c.uid, drag: dragMap.has(key) ? key : null }, onclick: click ? (e) => { e.stopPropagation(); click(); } : null });
     if (c.isPC) el.append(h('div.gc-face.pcface', h('b', c.owner === 0 ? 'YOU' : 'BOT'), h('span', 'Player'), h('span', 'character')));
     else { const img = h('img.gc-face', { alt: c.def.name, draggable: false }); setThumb(img, c.def.id, 160); el.append(img); }
     el.append(h('span.gc-pow' + (pwr > base ? '.up' : pwr < base ? '.down' : ''), pwr + (c.temp ? `+${c.temp}` : '')));
@@ -145,9 +152,10 @@ export function mount(view) {
     if (tags.childNodes.length) el.append(tags);
     return el;
   }
-  function cardEl(def, cls, click, tip) {
-    const img = h('img.gc-face', { alt: def.name, draggable: false }); setThumb(img, def.id, cls.includes('hand') ? 240 : 160);
-    return h('div.gc' + cls + (click ? '.can' : ''), { dataset: { cid: def.id, tip: tip || def.name }, onclick: click ? (e) => { e.stopPropagation(); click(); } : null }, img);
+  function cardEl(def, cls, click, tip, uid) {
+    const img = h('img.gc-face', { alt: def.name, draggable: false }); setThumb(img, def.id, cls.includes('inhand') ? 330 : 160);
+    const key = uid ? 'card:' + uid : null, lifted = key && drag && drag.ghost && drag.key === key;
+    return h('div.gc' + cls + (click ? '.can' : '') + (lifted ? '.dragging' : ''), { dataset: { cid: def.id, tip: tip || def.name, drag: key && dragMap.has(key) ? key : null }, onclick: click ? (e) => { e.stopPropagation(); click(); } : null }, img);
   }
 
   function render() {
@@ -155,6 +163,7 @@ export function mount(view) {
     const me = G.players[0], opp = G.players[1], req = ui && ui.req, over = G.phase === 'over';
     const clickChar = new Map(), clickCard = new Map(), clickLoc = new Map(), buttons = [];
     let text = '';
+    dragMap.clear();
     if (over) text = G.winner === 0 ? 'You won.' : G.winner === 1 ? 'The bot won.' : 'The game ended without a winner.';
     else if (!req) text = G.active === 0 ? (G.phase === 'quest' ? 'Your characters are questing…' : G.pending ? `${opp.name} is deciding…` : '…') : `${opp.name}'s turn (${G.turn})…`;
     else if (req.kind === 'main') {
@@ -165,9 +174,12 @@ export function mount(view) {
         else if (a.t === 'revertEvent') buttons.push(h('button.small', { onclick: () => answer(i) }, `Discard ${G.locs[a.loc].event.def.name} (revert a Mastery)`));
         else if (a.t === 'end') buttons.push(h('button.primary', { onclick: () => answer(i) }, 'End turn'));
       });
-      for (const [uid] of movers) clickChar.set(uid, () => { ui.sel = ui.sel === uid ? null : uid; render(); });
-      if (ui.sel && movers.has(ui.sel)) { for (const [loc, i] of movers.get(ui.sel)) clickLoc.set(loc, () => answer(i)); text = 'Choose a location to send this character to (click it again to cancel).'; }
-      else text = `Your turn (${G.turn}). ` + (clickCard.size || movers.size ? 'Click a glowing card in your hand to play it, or a glowing character and then a location.' : 'Nothing more to do.');
+      req.actions.forEach((a, i) => { if (a.t === 'play') dragMap.set('card:' + a.card.uid, { kind: 'card', play: i }); });
+      for (const [uid, list] of movers) { clickChar.set(uid, () => { ui.sel = ui.sel === uid ? null : uid; render(); }); dragMap.set('char:' + uid, { kind: 'char', moves: new Map(list) }); }
+      const lifting = drag && drag.ghost;
+      if (ui.sel && movers.has(ui.sel)) { for (const [loc, i] of movers.get(ui.sel)) clickLoc.set(loc, () => answer(i)); text = lifting ? 'Drop it on a glowing location.' : 'Choose a location to send this character to (click it again to cancel).'; }
+      else if (lifting) text = 'Drop it on the table to play it. Dropping it on a character or a location chooses that as its target.';
+      else text = `Your turn (${G.turn}). ` + (clickCard.size || movers.size ? 'Drag a glowing card from your hand onto the table to play it, or drag a glowing character to a location. Clicking works too.' : 'Nothing more to do.');
     } else {
       text = req.prompt;
       req.options.forEach((o, i) => {
@@ -178,13 +190,14 @@ export function mount(view) {
       if (req.optional) buttons.push(h('button.small.primary', { onclick: () => answer(-1) }, req.skipLabel));
     }
 
-    const baseRow = (p) => h('div.ar-base' + (p.i === 0 ? '.mine' : '.theirs'),
+    const baseRow = (p) => h('div.ar-row', info(p, p.i === 0), h('div.ar-base' + (p.i === 0 ? '.mine' : '.theirs'),
       h('span.ar-rowlbl', p.i === 0 ? 'Your base' : `${p.name}'s base`),
       G.charsOf(p).filter(c => c.loc < 0).map(c => charEl(c, clickChar.get(c.uid))),
-      p.items.map(it => cardEl(it.def, '.item', null, `${it.def.name} (item)`)));
-    const locs = h('div.ar-locs', G.locs.map(L => {
+      p.items.map(it => cardEl(it.def, '.item', null, `${it.def.name} (item)`))));
+    // shown right to left: Hogwarts Castle first, Diagon Alley last
+    const locs = h('div.ar-locs', G.locs.slice().reverse().map(L => {
       const a = G.at(L.i, opp), b = G.at(L.i, me), go = clickLoc.get(L.i);
-      return h('div.ar-loc' + (go ? '.target' : ''), { onclick: go || null },
+      return h('div.ar-loc' + (go ? '.target' : ''), { dataset: { loc: L.i }, onclick: go || null },
         h('div.ar-slot.theirs', a ? charEl(a, clickChar.get(a.uid)) : null),
         h('div.ar-loccard', { style: { borderColor: L.color } },
           h('div.ar-locname', { style: { background: L.color } }, L.name),
@@ -202,19 +215,27 @@ export function mount(view) {
         D.lines.map(l => h('div.du-line', l)),
         D.result ? h('div.du-result', `${G.cname(D[D.result].c)} wins${pa === pd ? ' the tie as defender' : ''}.`) : !D.wand ? h('div.du-line.muted', 'A Non-Wizard is involved, so no spells can be flicked.') : null);
     }
-    const showing = G.showing ? h('div.ar-showing', cardEl(G.showing.def, '.hand', null), h('small', `${G.players[G.showing.owner].name} plays ${G.showing.def.name}`)) : null;
-    const hand = h('div.ar-hand', me.hand.map(k => cardEl(k.def, '.hand', clickCard.get(k.uid), k.def.name + (k.def.supported ? '' : ' (not playable in this mode yet)'))),
-      !me.hand.length && h('span.muted', 'Your hand is empty.'));
+    const showing = G.showing ? h('div.ar-showing', cardEl(G.showing.def, '.inhand', null), h('small', `${G.players[G.showing.owner].name} plays ${G.showing.def.name}`)) : null;
+    // The hand takes about a fifth of the screen height; cards overlap once they no longer fit side by side.
+    const hh = Math.round(Math.max(170, Math.min(260, innerHeight * 0.21))), cw = hh * 5 / 7, n = me.hand.length;
+    const step = n > 1 ? Math.min(cw + 10, (Math.max(300, board.clientWidth - 200) - cw) / (n - 1)) : cw;
+    board.style.setProperty('--hh', hh + 'px');
+    const hand = handEl = h('div.ar-hand', me.hand.map((k, i) => {
+      const el = cardEl(k.def, '.inhand', clickCard.get(k.uid), k.def.name + (k.def.supported ? '' : ' (not playable in this mode yet)'), k.uid);
+      if (i) el.style.marginLeft = (step - cw) + 'px';
+      return el;
+    }), !n && h('span.muted', 'Your hand is empty.'));
+    board.classList.toggle('is-dragging', !!(drag && drag.ghost));
+    board.classList.toggle('drop-play', !!(drag && drag.ghost && drag.info.kind === 'card'));
     fill(board,
-      info(opp, false), baseRow(opp),
+      baseRow(opp),
       h('div.ar-mid', locs, duel, showing),
       baseRow(me),
       h('div.ar-prompt' + (req ? '.live' : ''), h('span.ar-ptext', text), h('span.ar-pbtns', buttons)),
-      hand, info(me, true));
+      hand);
 
-    const atEnd = logEl.scrollTop + logEl.clientHeight >= logEl.scrollHeight - 40;
     fill(logEl, G.log.slice(-250).map(e => h('div' + (e.p === 0 ? '.me' : e.p === 1 ? '.opp' : e.text.startsWith('—') ? '.turn' : ''), e.text)));
-    if (atEnd) logEl.scrollTop = logEl.scrollHeight;
+    if (stickLog) { logEl.scrollTop = logEl.scrollHeight; stickLog = true; }
   }
 
   // hover preview
@@ -225,8 +246,61 @@ export function mount(view) {
     previewInfo.textContent = el.dataset.tip || '';
   });
   const idleTip = 'Point at a card to see it here.';
+  // keep the log pinned to its newest line unless the player has scrolled up to read
+  let stickLog = true;
+  logEl.addEventListener('scroll', () => { stickLog = logEl.scrollTop + logEl.clientHeight >= logEl.scrollHeight - 30; });
 
-  const off = [app.ev.on('cards', () => { if (!G) showSetup(); }), app.ev.on('thumbs-reset', () => { if (G) render(); })];
+  // ---- dragging: hand cards onto the table, characters onto locations -----------------------------
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+  function placeGhost() { const d = drag; d.ghost.style.transform = `translate(${d.x - d.fx * d.w}px, ${d.y - d.fy * d.h}px) rotate(${d.tilt.toFixed(2)}deg) scale(1.05)`; }
+  function tiltTick() {
+    const d = drag; if (!d || !d.ghost) return;
+    if (performance.now() - d.last > 45) d.want = 0;       // settle upright when the pointer rests
+    d.tilt += (d.want - d.tilt) * 0.2; placeGhost();
+    d.raf = requestAnimationFrame(tiltTick);
+  }
+  function onDragMove(e) {
+    const d = drag; if (!d) return;
+    d.x = e.clientX; d.y = e.clientY;
+    if (!d.ghost) {
+      if (Math.hypot(e.clientX - d.sx, e.clientY - d.sy) < 7 || !ui) return;
+      const g = d.el.cloneNode(true); g.classList.remove('can', 'sel', 'tapped'); g.classList.add('ar-ghost'); g.style.width = d.w + 'px'; g.style.height = d.h + 'px'; g.style.marginLeft = '0';
+      document.body.append(g); d.ghost = g;
+      if (d.info.kind === 'char') ui.sel = d.key.slice(5);
+      render(); tiltTick();
+    }
+    d.want = clamp((e.clientX - d.lx) * 1.7, -16, 16); d.lx = e.clientX; d.last = performance.now();
+    placeGhost();
+  }
+  function endDrag() { window.removeEventListener('pointermove', onDragMove); window.removeEventListener('pointerup', onDragEnd); window.removeEventListener('pointercancel', onDragEnd); const d = drag; drag = null; if (d && d.ghost) { cancelAnimationFrame(d.raf); d.ghost.remove(); } return d; }
+  function onDragEnd(e) {
+    const d = endDrag(); if (!d || !d.ghost) return;        // no ghost: it was a plain click
+    suppressClick = true; setTimeout(() => { suppressClick = false; }, 0);
+    if (!ui) { render(); return; }
+    const under = e.type === 'pointerup' ? document.elementFromPoint(e.clientX, e.clientY) : null;
+    const locEl = under && under.closest('[data-loc]'), chEl = under && under.closest('.gc[data-uid]');
+    if (d.info.kind === 'char') {
+      ui.sel = null;
+      const i = locEl ? d.info.moves.get(+locEl.dataset.loc) : undefined;
+      if (i !== undefined) answer(i); else render();
+    } else {
+      const top = handEl ? handEl.getBoundingClientRect().top : innerHeight, b = board.getBoundingClientRect();
+      if (under && e.clientY < top - 8 && e.clientX > b.left && e.clientX < b.right) { auto = { loc: locEl ? +locEl.dataset.loc : null, uid: chEl ? chEl.dataset.uid : null }; answer(d.info.play); }
+      else render();
+    }
+  }
+  root.addEventListener('pointerdown', (e) => {
+    if (e.button !== 0 || !ui || drag) return;
+    const el = e.target.closest('.gc[data-drag]'); if (!el || !dragMap.has(el.dataset.drag)) return;
+    const r = el.getBoundingClientRect();
+    drag = { key: el.dataset.drag, info: dragMap.get(el.dataset.drag), el, sx: e.clientX, sy: e.clientY, x: e.clientX, y: e.clientY, lx: e.clientX, fx: (e.clientX - r.left) / r.width, fy: (e.clientY - r.top) / r.height, w: el.offsetWidth, h: el.offsetHeight, ghost: null, tilt: 0, want: 0, last: 0, raf: 0 };
+    window.addEventListener('pointermove', onDragMove); window.addEventListener('pointerup', onDragEnd); window.addEventListener('pointercancel', onDragEnd);
+  });
+  root.addEventListener('click', (e) => { if (suppressClick) { e.stopPropagation(); e.preventDefault(); } }, true);
+
+  const onResize = () => { if (G && !drag) render(); };
+  window.addEventListener('resize', onResize);
+  const off = [app.ev.on('cards', () => { if (!G) showSetup(); }), app.ev.on('thumbs-reset', () => { if (G) render(); }), () => window.removeEventListener('resize', onResize)];
   showSetup();
   return {
     unmount() { stopGame(); off.forEach(f => f()); delete window.__game; },
